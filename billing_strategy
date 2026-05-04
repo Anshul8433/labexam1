@@ -1,0 +1,152 @@
+
+using System;
+namespace BillingSystem
+{
+   
+    public abstract class BillingStrategy
+    {
+        public abstract decimal CalculateBill(decimal usage);
+    }
+    public class FlatRateBilling : BillingStrategy
+    {
+        private readonly decimal _amount;
+
+        public FlatRateBilling(decimal amount)
+        {
+            _amount = amount;
+        }
+
+        public override decimal CalculateBill(decimal usage)
+        {
+            return _amount;
+        }
+    }
+    public class UsageBasedBilling : BillingStrategy
+    {
+        private readonly decimal _rate;
+
+        public UsageBasedBilling(decimal rate)
+        {
+            _rate = rate;
+        }
+
+        public override decimal CalculateBill(decimal usage)
+        {
+            return usage * _rate;
+        }
+    }
+    public class Tier
+    {
+        public decimal Limit { get; set; }
+        public decimal Rate { get; set; }
+    }
+
+    public class TieredBilling : BillingStrategy
+    {
+        private readonly List<Tier> _tiers;
+
+        public TieredBilling(List<Tier> tiers)
+        {
+            _tiers = tiers.OrderBy(t => t.Limit).ToList();
+        }
+
+        public override decimal CalculateBill(decimal usage)
+        {
+            decimal total = 0;
+            decimal remaining = usage;
+
+            foreach (var tier in _tiers)
+            {
+                if (remaining <= 0) break;
+
+                var consumed = Math.Min(remaining, tier.Limit);
+                total += consumed * tier.Rate;
+                remaining -= consumed;
+            }
+
+            return total;
+        }
+    }
+
+   
+    public class Subscription
+    {
+        public Guid Id { get; set; }
+
+        public BillingStrategy BillingStrategy { get; private set; }
+
+        public void SetBillingStrategy(BillingStrategy strategy)
+        {
+            BillingStrategy = strategy;
+        }
+
+        public decimal GenerateBill(decimal usage)
+        {
+            if (BillingStrategy == null)
+                throw new InvalidOperationException("Billing strategy not set");
+
+            return BillingStrategy.CalculateBill(usage);
+        }
+    }
+
+    public enum InvoiceState
+    {
+        Draft,
+        Finalized,
+        Paid
+    }
+
+    public class Invoice
+    {
+        public Guid Id { get; set; }
+
+        public decimal Amount { get; private set; }
+
+        public InvoiceState State { get; private set; } = InvoiceState.Draft;
+        public void SetAmount(decimal amount)
+        {
+            if (State != InvoiceState.Draft)
+                throw new InvalidOperationException("Cannot modify invoice after finalization");
+
+            Amount = amount;
+        }
+        public void FinalizeInvoice()
+        {
+            if (State != InvoiceState.Draft)
+                throw new InvalidOperationException("Only Draft can be finalized");
+
+            State = InvoiceState.Finalized;
+        }
+        public void MarkAsPaid()
+        {
+            if (State != InvoiceState.Finalized)
+                throw new InvalidOperationException("Invoice must be finalized before payment");
+
+            State = InvoiceState.Paid;
+        }
+    }
+    class Program
+    {
+        static void Main(string[] args)
+        {
+           
+            var subscription = new Subscription();
+
+          
+            subscription.SetBillingStrategy(new UsageBasedBilling(10));
+
+            var bill = subscription.GenerateBill(15); 
+            Console.WriteLine($"Generated Bill: {bill}");
+
+          
+            var invoice = new Invoice();
+
+            invoice.SetAmount(bill);
+            invoice.FinalizeInvoice();
+
+            invoice.MarkAsPaid();
+
+            Console.WriteLine($"Invoice State: {invoice.State}");
+        }
+    }
+}
